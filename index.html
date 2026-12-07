@@ -226,20 +226,21 @@ function home(){
     ks.forEach(k=>{const u=UNITS[k],x=unitStat(k);
       h+=`<button class="unit" data-u="${k}"><b>${esc(u.t)}</b><small>${x.c} / ${x.n} 問クリア${x.rate==null?'':'　正答率 '+x.rate+'%'}</small>${x.m?`<span class="badge">復習 ${x.m}</span>`:''}<div class="meter"><i style="width:${Math.round(x.c/x.n*100)}%"></i></div></button>`});
     h+=`</div><p class="sub">ボススタンプ（タップでバトル）</p><div class="bosses">${ks.map(k=>bz(k)).join('')}${bz('B'+gi,true)}</div>`});
-  h+=`<p class="note" style="margin-top:14px">ボスとたたかえるのは、その単元の問題をぜんぶクリア（1回以上正解）してから。たおしたボスはスタンプになり、勝つたびに★がふえます（3つまで）。コーナーの単元をぜんぶクリアすると、コーナー全範囲から出題される「大ボス」にちょうせんできます。正解でこうげき、まちがえるとハートがへり、ボスがかいふくします。1問の制限時間はLv.1が15秒で、レベルが上がるほど短くなります（13→11→9→8秒）。並べ替えの問題は時間が2倍です。時間切れはまちがいになります。5問つづけて正解するとコンボでダメージ2倍。たおすたびにボスのレベルが上がります（Lv.5まで）。</p>
+  h+=`<p class="note" style="margin-top:14px">「ランダム」は、問題数の多い単元ばかりにならないように出題します。全範囲はコーナーごとに同じ数ずつ、コーナー内は単元ごとに同じ数ずつで、単元はひととおり出るまで同じものをくり返しません。大ボスも単元を順ぐりに出します。</p>
+  <p class="note">ボスとたたかえるのは、その単元の問題をぜんぶクリア（1回以上正解）してから。たおしたボスはスタンプになり、勝つたびに★がふえます（3つまで）。コーナーの単元をぜんぶクリアすると、コーナー全範囲から出題される「大ボス」にちょうせんできます。正解でこうげき、まちがえるとハートがへり、ボスがかいふくします。1問の制限時間はLv.1が15秒で、レベルが上がるほど短くなります（13→11→9→8秒）。並べ替えの問題は時間が2倍です。時間切れはまちがいになります。5問つづけて正解するとコンボでダメージ2倍。たおすたびにボスのレベルが上がります（Lv.5まで）。</p>
   <p class="note">まちがえた問題は「復習まち」に入り、2回つづけて正解すると卒業します。地理の数値と順位はデータバンク（N64-01〜04）の記載どおりです。時事問題は2026年12月時点のニュース記事をもとに作りました。年表・歴史・公民は教科書で一般的な内容によります。公民データバンク①〜⑧の数値と順位は「公民のデータバンク」（N64-09）の記載どおりです。【手書きメモ】とある問題は、プリントの書きこみから作りました。</p>`;
   $.innerHTML=h;
   $.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;home()});
   $.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>start(+b.dataset.u));
   document.getElementById('rev').onclick=()=>review(null);
-  document.getElementById('mix').onclick=()=>run(shuf(every()).slice(0,N),'全範囲ランダム');
+  document.getElementById('mix').onclick=()=>run(shuf(pickAll(N)),'全範囲ランダム');
   document.getElementById('rc').onclick=()=>records();
   $.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{const v=b.dataset.b,k=/^B/.test(v)?v:+v,n=lockLeft(k);if(!n)return boss(k);
     const e=document.getElementById('lk');e.hidden=false;e.textContent='🔒 '+bossTitle(k)+' のボスとたたかうには、あと '+n+' 問のクリアが必要です。';e.scrollIntoView({block:'center'})});
   $.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const y=window.scrollY,f=Object.assign({},fold);f[b.dataset.f]=!f[b.dataset.f];setFold(f);home();window.scrollTo(0,y)});
   document.getElementById('fa').onclick=()=>{const allF=GR.every(g=>fold[g]),f={};GR.forEach(g=>f[g]=!allF);setFold(f);home()};
   document.getElementById('wl').onclick=wrongList;
-  $.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{let a=[];UNITS.forEach((u,k)=>{if(u.g===b.dataset.g)a=a.concat(all(k))});run(shuf(a).slice(0,N),b.dataset.g.split('（')[0]+' ランダム')});
+  $.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>run(shuf(pickG(b.dataset.g,N)),b.dataset.g.split('（')[0]+' ランダム'));
   window.scrollTo(0,0);
 }
 function review(u){const p=pending(u);if(!p.length)return;
@@ -309,6 +310,23 @@ function bestStreak(){let b=0,c=0,p=null;Object.keys(st.days).filter(k=>(st.days
 // コーナーをたたむ：画面の状態なので、記録とは別に保存する
 let fold={};try{fold=JSON.parse(localStorage.getItem('sdb-fold')||'{}')||{}}catch(e){}
 function setFold(f){fold=f;try{localStorage.setItem('sdb-fold',JSON.stringify(fold))}catch(e){}}
+// ランダム出題のかたより対策：問題数の多い単元ばかり出ないように、単元を順ぐりに使う。
+// ぜんぶの単元を1回ずつ使いきってから次の一巡に入る（どこまで使ったかは、記録とは別に保存する）
+let bag={};try{bag=JSON.parse(localStorage.getItem('sdb-bag')||'{}')||{}}catch(e){}
+function draw(k,items,n){
+  let b=(Array.isArray(bag[k])?bag[k]:[]).filter(x=>items.includes(x));const out=[],cnt=x=>out.filter(y=>y===x).length;
+  while(out.length<n){if(!b.length)b=shuf(items).sort((x,y)=>cnt(x)-cnt(y));out.push(b.shift())}
+  bag[k]=b;try{localStorage.setItem('sdb-bag',JSON.stringify(bag))}catch(e){}
+  return out}
+// コーナー g から n 問：単元ごとに同じ数ずつ（単元の数が n より多いときは、1単元1問）
+function pickG(g,n){const c={};draw('g:'+g,gUnits(g),n).forEach(k=>c[k]=(c[k]||0)+1);
+  return Object.keys(c).reduce((a,k)=>a.concat(shuf(all(+k)).slice(0,c[k])),[])}
+// 全範囲から n 問：コーナーごとに同じ数ずつ（わりきれない分は、コーナーを順ぐりに）
+function pickAll(n){const base=Math.floor(n/GR.length),ex=draw('*',GR,n-base*GR.length);
+  return GR.reduce((a,g)=>a.concat(pickG(g,base+ex.filter(x=>x===g).length)),[])}
+// 単元を1つずつ順ぐりにまぜる（大ボス用。単元が1つなら、ただのシャッフルと同じ）
+function mixU(a){const m={};shuf(a).forEach(x=>(m[x.u]=m[x.u]||[]).push(x));let ks=shuf(Object.keys(m));const out=[];
+  while(ks.length){ks.forEach(k=>out.push(m[k].pop()));ks=shuf(ks.filter(k=>m[k].length))}return out}
 const beaten=u=>((st.boss||{})[u]||{}).n||0;
 // ボス戦は、その単元の全問を1回以上正解（クリア）してから
 const lockLeft=u=>isBig(u)?gUnits(bigG(u)).reduce((a,k)=>a+lockLeft(k),0):(s=>s.n-s.c)(unitStat(u));
@@ -316,8 +334,8 @@ function boss(u){
   if(lockLeft(u)>0)return home();
   screen='boss';const B=bossOf(u),lv=Math.min(5,beaten(u)+1),MAX=(isBig(u)?35:20)+lv*5,a=bossQs(u);let hp=MAX,life=3,combo=0,turn=0;const miss=[];
   // 復習まち（弱点）→ まだといていない問題 → のこり の順に出す
-  let queue=shuf(a.filter(x=>rec0(key(x)).m)).concat(shuf(a.filter(x=>!rec0(key(x)).m&&!rec0(key(x)).r))).concat(shuf(a.filter(x=>!rec0(key(x)).m&&rec0(key(x)).r))),qi=0;
-  function nextQ(){if(qi>=queue.length){queue=shuf(a);qi=0}return queue[qi++]}
+  let queue=shuf(a.filter(x=>rec0(key(x)).m)).concat(mixU(a.filter(x=>!rec0(key(x)).m&&!rec0(key(x)).r))).concat(mixU(a.filter(x=>!rec0(key(x)).m&&rec0(key(x)).r))),qi=0;
+  function nextQ(){if(qi>=queue.length){queue=mixU(a);qi=0}return queue[qi++]}
   const hearts=()=>'❤️'.repeat(life)+'🤍'.repeat(3-life);
   const LIMIT=[15,13,11,9,8][lv-1];let timer=null;const stop=()=>{if(timer){clearInterval(timer);timer=null}};
   function show(){
