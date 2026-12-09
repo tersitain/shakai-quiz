@@ -13,16 +13,20 @@ pools={"P":P,
 "H":"成田国際空港 東京港 名古屋港 横浜港 神戸港 関西国際空港 大阪港 千葉港 川崎港 清水港".split(),
 "N":"アメリカ カナダ 中国 韓国 インドネシア マレーシア タイ ベトナム サウジアラビア ロシア イギリス フランス ドイツ イタリア オーストラリア ブラジル".split()}
 units=[];err=0
-G={"J":"時事問題（2026年のニュース）","N":"年表","H":"歴史","C":"公民"}
+G={"J":"時事問題（2026年のニュース）","N":"年表","H":"歴史","C":"公民","K":"漢字番付（書いておぼえる）"}
 # 年号の選択肢プールは @Yn の答えから自動でつくる
 for ln in open('q.txt',encoding='utf-8').read().splitlines():
     f=ln.split('|')
-    if len(f)==3 and f[2][0]=='@' and len(f[2])>2 and f[2]!='@ORDER': pools.setdefault(f[2][1:],[]); f[1] in pools[f[2][1:]] or pools[f[2][1:]].append(f[1])
+    if len(f)==3 and f[2][0]=='@' and len(f[2])>2 and f[2] not in ('@ORDER','@WRITE'): pools.setdefault(f[2][1:],[]); f[1] in pools[f[2][1:]] or pools[f[2][1:]].append(f[1])
 for ln in open('q.txt',encoding='utf-8').read().splitlines():
     if not ln.strip(): continue
     if ln[0]=='#':
         i,t=ln[1:].split('|');units.append({"t":t,"q":[],"g":G.get(i[0],"地理データバンク")});continue
     f=ln.split('|')
+    # 漢字を書く問題：  読み|漢字|@WRITE|ポイント（ポイントは省略可）
+    if len(f) in (3,4) and f[2]=='@WRITE':
+        if not f[0] or not f[1]: print("WRITE",ln);err=1
+        units[-1]["q"].append([f[0],f[1],'@WRITE',None,f[3] if len(f)==4 else '']);continue
     if len(f)!=3: print("BAD",ln);err=1;continue
     q,a,d=f
     if d=='@ORDER':
@@ -42,6 +46,10 @@ for ln in open('q.txt',encoding='utf-8').read().splitlines():
 for k,v in pools.items():
     if len(v)<4 or len(set(v))!=len(v): print('POOL',k,len(v));err=1
 print({k:len(v) for k,v in pools.items() if len(k)>1})
+# 1つの単元に、書く問題とえらぶ問題をまぜない（出題数やボス戦の時間を単元ごとに決めているため）
+for u in units:
+    w=[x[2]=='@WRITE' for x in u["q"]]
+    if any(w) and not all(w): print('MIXED',u["t"]);err=1
 print([ (u["t"],len(u["q"])) for u in units], sum(len(u["q"]) for u in units))
 if err: sys.exit(1)
 html=open('tpl.html',encoding='utf-8').read().replace('/*DATA*/','const POOLS='+json.dumps(pools,ensure_ascii=False)+';const UNITS='+json.dumps(units,ensure_ascii=False)+';')

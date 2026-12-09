@@ -8,6 +8,7 @@
 :root{--bg:#f6f4ee;--card:#fff;--ink:#22262b;--sub:#6b7280;--line:#e2ded3;--acc:#1f6f5c;--acc2:#e8f3ef;--ok:#1d8a4e;--okbg:#e4f5ea;--ng:#c0392b;--ngbg:#fbe9e6;--gold:#d99a1c}
 @media(prefers-color-scheme:dark){:root{--bg:#16191c;--card:#20252a;--ink:#eceae4;--sub:#9aa3ad;--line:#343b42;--acc:#5cc0a6;--acc2:#1f332e;--ok:#5fd08d;--okbg:#1d3527;--ng:#f08a7c;--ngbg:#3b2220;--gold:#f0b94a}}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Yu Gothic UI","Noto Sans JP",Meiryo,sans-serif;line-height:1.6;-webkit-text-size-adjust:100%}
 .wrap{max-width:760px;margin:0 auto;padding:20px 16px 60px}
 h1{font-size:1.45rem;margin:.2em 0}
@@ -82,6 +83,17 @@ textarea{width:100%;height:160px;margin-top:8px;font:inherit;font-size:.82rem;ba
 .tm{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:4px}.tm i{display:block;height:100%;width:100%;background:var(--acc)}.tm i.red{background:var(--ng)}
 .tmt{font-size:.8rem;color:var(--sub);font-weight:600;text-align:right;margin-bottom:6px}
 .hint{color:var(--sub);font-size:.82rem;margin:0 0 4px}
+:root{--tr:#d2ccbd}@media(prefers-color-scheme:dark){:root{--tr:#4d565f}}
+.q.wq{font-size:1.5rem;line-height:1.5}
+.pad{position:relative;border:2px solid var(--line);border-radius:14px;background:var(--card);height:280px;margin:8px 0;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pad:before{content:"";position:absolute;left:10px;right:10px;top:50%;border-top:1px dashed var(--line)}
+.pad canvas{position:absolute;top:0;left:0;width:100%;height:100%;touch-action:none;color:var(--ink);cursor:crosshair}
+.pad .tr{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;flex-direction:column;justify-content:center;align-items:center;line-height:1.12;color:var(--tr);white-space:nowrap;pointer-events:none}
+.pad .tr,.kj{font-family:"YuKyokasho Yoko","YuKyokasho","UD Digi Kyokasho N-R","Klee One","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-weight:500}
+.kj span{display:inline-block}
+.kj{font-size:1.9rem;font-size:clamp(1.7rem,6.2vw,2.7rem);letter-spacing:.08em;line-height:1.35;color:var(--acc);margin:10px 0 4px}
+.pt{background:var(--acc2);border-radius:10px;padding:8px 12px;margin:8px 0;font-size:.95rem}.pt b{color:var(--acc);margin-right:.4em}
+@media(max-width:520px){.pad{height:240px}}
 .ord{display:flex;align-items:center;gap:10px}.ord .no{flex:none;width:1.8em;height:1.8em;line-height:1.7em;border-radius:50%;border:1.5px solid var(--line);text-align:center;font-size:.95rem}
 .ord.sel{border-color:var(--acc);background:var(--acc2)}.ord.sel .no,.ord.ok .no{background:var(--acc);border-color:var(--acc);color:#fff}.ord.ng .no{background:var(--ng);border-color:var(--ng);color:#fff}
 .ord .yr{margin-left:auto;color:var(--sub);font-size:.85rem;font-weight:400;white-space:nowrap}
@@ -149,7 +161,37 @@ function whereSaved(){return cloud==='ok'?'記録はClaudeアカウントに保�
   :'この端末では記録を保存できません。ページをとじると記録が消えます'}
 
 /* ---- 問題 ---- */
-function all(u){return UNITS[u].q.map((q,i)=>({u,i,q:q[0],a:q[1],d:q[2],o:q[3]}))}
+function all(u){return UNITS[u].q.map((q,i)=>({u,i,q:q[0],a:q[1],d:q[2],o:q[3],p:q[4]}))}
+// 漢字を書く問題（@WRITE）。手で書くぶん時間がかかるので、1回の出題数は少なめにする
+const NW=5,isW=x=>x.d==='@WRITE',unitW=u=>UNITS[u].q[0][2]==='@WRITE',perU=u=>unitW(u)?NW:N,perG=g=>unitW(gUnits(g)[0])?NW:N;
+// 手書きパッド：指でもペンでも書ける。線は画ごとにおぼえておき、もどす・消すができる
+function pad(cv){
+  const ctx=cv.getContext('2d'),live={};let S=[],dpr=1,W=0,H=0,locked=false,lastPen=0;
+  function seg(s,from){const i=Math.max(0,from-1);ctx.beginPath();ctx.moveTo(s[i][0],s[i][1]);if(s.length===1)ctx.lineTo(s[0][0]+.01,s[0][1]);for(let j=i+1;j<s.length;j++)ctx.lineTo(s[j][0],s[j][1]);ctx.stroke()}
+  function redraw(){ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.lineWidth=Math.max(3,Math.min(5,W/170));ctx.lineCap=ctx.lineJoin='round';ctx.strokeStyle=getComputedStyle(cv).color;S.forEach(s=>seg(s,0))}
+  function size(){const r=cv.getBoundingClientRect();if(!r.width||!r.height)return;
+    if(W&&(r.width!==W||r.height!==H)){const kx=r.width/W,ky=r.height/H;S.forEach(s=>s.forEach(p=>{p[0]*=kx;p[1]*=ky}))}
+    dpr=window.devicePixelRatio||1;W=r.width;H=r.height;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);redraw()}
+  const pos=e=>{const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]};
+  cv.addEventListener('pointerdown',e=>{if(locked)return;
+    // ペンで書いているあいだは、画面にふれた手のひらを線にしない
+    if(e.pointerType==='pen'){lastPen=Date.now();let cut=false;for(const k in live)if(live[k].touch){S=S.filter(t=>t!==live[k]);delete live[k];cut=true}if(cut)redraw()}
+    else if(e.pointerType==='touch'&&Date.now()-lastPen<1200)return;
+    e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}
+    const s=[pos(e)];s.touch=e.pointerType==='touch';live[e.pointerId]=s;S.push(s);seg(s,0)});
+  cv.addEventListener('pointermove',e=>{const s=live[e.pointerId];if(!s)return;e.preventDefault();if(e.pointerType==='pen')lastPen=Date.now();
+    const n=s.length;(e.getCoalescedEvents?e.getCoalescedEvents():[]).forEach(c=>s.push(pos(c)));if(s.length===n)s.push(pos(e));seg(s,n)});
+  cv.addEventListener('pointerup',e=>{delete live[e.pointerId]});
+  cv.addEventListener('pointercancel',e=>{const s=live[e.pointerId];if(!s)return;delete live[e.pointerId];S=S.filter(t=>t!==s);redraw()});
+  const onR=()=>{if(!document.body.contains(cv)){window.removeEventListener('resize',onR);return}size()};window.addEventListener('resize',onR);
+  size();
+  return {undo(){S.pop();redraw()},clear(){S=[];redraw()},lock(v){locked=v;for(const k in live)delete live[k]},count:()=>S.length}}
+// なぞり用の見本：長い答えは「・」「／」のところで2行に分け、わくに入る大きさにする
+function traceLay(tr,a){const cs=[...a];let rows=[cs];
+  const c=cs.findIndex(ch=>ch==='・'||ch==='／');
+  if(cs.length>7&&c>0&&c<cs.length-1)rows=[cs.slice(0,c+1),cs.slice(c+1)];else if(cs.length>9){const h=Math.ceil(cs.length/2);rows=[cs.slice(0,h),cs.slice(h)]}
+  const m=Math.max(...rows.map(r=>r.length)),fs=Math.floor(Math.min(tr.clientWidth/m*.94,tr.clientHeight/rows.length*.84,150));
+  tr.innerHTML=rows.map(r=>'<div>'+esc(r.join(''))+'</div>').join('');tr.style.fontSize=fs+'px'}
 function every(){let a=[];UNITS.forEach((_,u)=>a=a.concat(all(u)));return a}
 function opts(x){
   if(typeof x.d==='string'&&/^@Y\d/.test(x.d)){
@@ -160,8 +202,27 @@ function opts(x){
   let ds=typeof x.d==='string'?shuf(POOLS[x.d.slice(1)].filter(v=>v!==x.a)).slice(0,3):x.d;return shuf([x.a,...ds])}
 const right=x=>x.o?'正しい順番は上のとおり':'正解は「'+x.a+'」';
 // #qa に選択肢を出す。答えたら done(正解か, 時間切れか) を1回だけ呼ぶ
-function ask(x,done){
+function ask(x,done,onShow){
   const el=document.getElementById('qa');let fin=false;
+  if(isW(x)){
+    // 読みを見て手書き → 答えを出す → 自分で○✕。onShow は答えを出したとき（ボス戦の時計を止める）
+    const qe=el.parentNode.querySelector('.q');if(qe)qe.classList.add('wq');
+    el.innerHTML=`<p class="hint">ひらがなの部分を漢字になおして、下のわくにぜんぶ書こう（指でもペンでもOK）。書けたら「答えを見る」。</p>
+    <div class="pad"><div class="tr" id="tr"></div><canvas id="cv"></canvas></div>
+    <div class="bar" id="pb"><button class="btn" id="ud">1画もどす</button><button class="btn" id="cl">ぜんぶ消す</button><button class="btn pri" id="sh">答えを見る</button></div>
+    <div id="rv" hidden><div class="kj" id="kj"></div>${x.p?`<p class="pt"><b>ポイント</b>${esc(x.p)}</p>`:''}
+    <p class="hint" id="cmp"></p>
+    <div class="bar"><button class="btn" id="tb">なぞって練習</button><button class="btn" id="wn">✕ 書けなかった</button><button class="btn pri" id="wo">○ 書けた</button></div></div>`;
+    const P=pad(document.getElementById('cv')),g=i=>document.getElementById(i);let shown=false;
+    const reveal=()=>{if(shown)return;shown=true;P.lock(true);g('kj').innerHTML=x.a.replace(/[・／]/g,'$&\u0000').split('\u0000').map(t=>'<span>'+esc(t)+'</span>').join('');g('rv').hidden=false;g('pb').hidden=true;
+      g('cmp').textContent=P.count()?'自分の字と1字ずつくらべよう。1字でもちがったら「書けなかった」をおそう。':'わくに何も書いていません。紙に書いたときだけ、くらべて「書けた」をおそう。';
+      if(onShow)onShow()};
+    const finish=(ok,out)=>{if(fin)return;fin=true;reveal();g('wn').hidden=g('wo').hidden=true;g('cmp').hidden=true;done(ok,!!out)};
+    g('sh').onclick=reveal;g('ud').onclick=()=>P.undo();g('cl').onclick=()=>P.clear();
+    g('wo').onclick=()=>finish(true);g('wn').onclick=()=>finish(false);
+    // なぞって練習：うすい見本を出して、その上をなぞる（何度でもやりなおせる）
+    g('tb').onclick=()=>{traceLay(g('tr'),x.a);P.clear();P.lock(false);g('pb').hidden=false;g('sh').hidden=true;g('tb').textContent='もう一度なぞる'};
+    return {timeout:()=>{if(!shown)finish(false,true)}}}
   if(x.o){
     const its=shuf(x.o.map((t,i)=>({n:t[0],l:t[1],i}))),pk=[];
     el.innerHTML=`<p class="hint">${/順$/.test(x.q)?'問題文の順番どおりにタップしよう':'古いものから順にタップしよう'}（最後にえらんだものは、もう一度タップで取り消し）</p><div id="ol">${its.map((t,j)=>`<button class="opt ord" data-j="${j}"><b class="no"></b><span>${esc(t.n)}</span><small class="yr"></small></button>`).join('')}</div><div class="bar"><button class="btn" id="rs">えらびなおす</button></div>`;
@@ -213,12 +274,13 @@ function home(){
     const won=ks.filter(k=>beaten(k)).length+(beaten('B'+gi)?1:0);
     h+=`<button class="gh" data-f="${esc(g)}"><i>${fold[g]?'▸':'▾'}</i>${esc(gName(g))}${t.m?`<span class="badge">復習 ${t.m}</span>`:''}<small>クリア ${t.c} / ${t.n}　スタンプ ${won} / ${ks.length+1}</small></button>`;
     if(fold[g])return;
-    h+=`<div class="bar"><button class="btn" data-g="${esc(g)}">${esc(gName(g))}からランダム ${N} 問</button></div><div class="units">`;
+    h+=`<div class="bar"><button class="btn" data-g="${esc(g)}">${esc(gName(g))}からランダム ${perG(g)} 問</button></div><div class="units">`;
     ks.forEach(k=>{const u=UNITS[k],x=unitStat(k);
       h+=`<button class="unit" data-u="${k}"><b>${esc(u.t)}</b><small>${x.c} / ${x.n} 問クリア${x.rate==null?'':'　正答率 '+x.rate+'%'}</small>${x.m?`<span class="badge">復習 ${x.m}</span>`:''}<div class="meter"><i style="width:${Math.round(x.c/x.n*100)}%"></i></div></button>`});
     h+=`</div><p class="sub">ボススタンプ（タップでバトル）</p><div class="bosses">${ks.map(k=>bz(k)).join('')}${bz('B'+gi,true)}</div>`});
   h+=`<p class="note" style="margin-top:14px">「ランダム」は、問題数の多い単元ばかりにならないように出題します。全範囲はコーナーごとに同じ数ずつ、コーナー内は単元ごとに同じ数ずつで、単元はひととおり出るまで同じものをくり返しません。大ボスも単元を順ぐりに出します。</p>
-  <p class="note">ボスとたたかえるのは、その単元の問題をぜんぶクリア（1回以上正解）してから。たおしたボスはスタンプになり、勝つたびに★がふえます（3つまで）。コーナーの単元をぜんぶクリアすると、コーナー全範囲から出題される「大ボス」にちょうせんできます。正解でこうげき、まちがえるとハートがへり、ボスがかいふくします。1問の制限時間はLv.1が15秒で、レベルが上がるほど短くなります（13→11→9→8秒）。並べ替えの問題は時間が2倍です。時間切れはまちがいになります。5問つづけて正解するとコンボでダメージ2倍。たおすたびにボスのレベルが上がります（Lv.5まで）。</p>
+  <p class="note">ボスとたたかえるのは、その単元の問題をぜんぶクリア（1回以上正解）してから。たおしたボスはスタンプになり、勝つたびに★がふえます（3つまで）。コーナーの単元をぜんぶクリアすると、コーナー全範囲から出題される「大ボス」にちょうせんできます。正解でこうげき、まちがえるとハートがへり、ボスがかいふくします。1問の制限時間はLv.1が15秒で、レベルが上がるほど短くなります（13→11→9→8秒）。並べ替えの問題は時間が2倍、漢字を書く問題は字数に合わせて長くなります（答えを出すと時計は止まります）。漢字番付のボスは、書く時間がかかるのでHPが少なめです。時間切れはまちがいになります。5問つづけて正解するとコンボでダメージ2倍。たおすたびにボスのレベルが上がります（Lv.5まで）。</p>
+  <p class="note">「漢字番付」は、読みを見て漢字を手で書き、答えとくらべて自分で○✕をつけます（1回 ${NW} 問）。まちがえたら「なぞって練習」で見本をなぞれます。問題と答えはプリント「漢字番付 公民編」の記載どおりで、「ポイント」はこのアプリで付けた補足です。</p>
   <p class="note">まちがえた問題は「復習まち」に入り、2回つづけて正解すると卒業します。地理の数値と順位はデータバンク（N64-01〜04）の記載どおりです。時事問題は2026年12月時点のニュース記事をもとに作りました。年表・歴史・公民は教科書で一般的な内容によります。公民データバンク①〜⑧の数値と順位は「公民のデータバンク」（N64-09）の記載どおりです。【手書きメモ】とある問題は、プリントの書きこみから作りました。</p>`;
   $.innerHTML=h;
   $.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;home()});
@@ -231,18 +293,18 @@ function home(){
   $.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{const y=window.scrollY,f=Object.assign({},fold);f[b.dataset.f]=!f[b.dataset.f];setFold(f);home();window.scrollTo(0,y)});
   document.getElementById('fa').onclick=()=>{const allF=GR.every(g=>fold[g]),f={};GR.forEach(g=>f[g]=!allF);setFold(f);home()};
   document.getElementById('wl').onclick=wrongList;
-  $.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>run(shuf(pickG(b.dataset.g,N)),b.dataset.g.split('（')[0]+' ランダム'));
+  $.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>run(shuf(pickG(b.dataset.g,perG(b.dataset.g))),b.dataset.g.split('（')[0]+' ランダム'));
   window.scrollTo(0,0);
 }
 function review(u){const p=pending(u);if(!p.length)return;
   // まちがえた回数が多い順に、古いものから
   p.sort((a,b)=>rec0(key(b)).w-rec0(key(a)).w||(rec0(key(a)).t||0)-(rec0(key(b)).t||0));
-  run(shuf(p.slice(0,N)),u==null?'復習':'復習：'+UNITS[u].t,u,true)}
+  run(shuf(p.slice(0,u==null?N:perU(u))),u==null?'復習':'復習：'+UNITS[u].t,u,true)}
 function start(u){
   if(mode==='list')return list(u);
   const a=all(u),pe=shuf(a.filter(x=>rec0(key(x)).m)),todo=shuf(a.filter(x=>!rec0(key(x)).m&&!rec0(key(x)).r)),rest=shuf(a.filter(x=>!rec0(key(x)).m&&rec0(key(x)).r));
-  // 復習まちを最大4問まぜ、のこりは未クリアを優先
-  const pick=pe.slice(0,4).concat(todo).concat(pe.slice(4)).concat(rest).slice(0,N);
+  // 復習まちを最大4割（10問なら4問）まぜ、のこりは未クリアを優先
+  const n=perU(u),mx=Math.floor(n*.4),pick=pe.slice(0,mx).concat(todo).concat(pe.slice(mx)).concat(rest).slice(0,n);
   run(shuf(pick),UNITS[u].t,u);
 }
 
@@ -255,7 +317,7 @@ function run(qs,title,u,isRev){
   function next(){k++;k<qs.length?show():result()}
   function show(){
     const x=qs[k];
-    if(mode==='card'){
+    if(mode==='card'&&!isW(x)){
       $.innerHTML=`<div class="card">${head(x)}<div class="q">${esc(x.q)}</div><div class="ans" id="an"></div>
       <div class="bar" id="b1"><button class="btn pri" id="sh">答えを見る</button></div>
       <div class="bar" id="b2" hidden><button class="btn" id="ng">✕ まだ</button><button class="btn pri" id="ok">○ おぼえた</button></div></div>`;
@@ -286,9 +348,9 @@ function run(qs,title,u,isRev){
 }
 
 /* ---- ボスバトル ---- */
-const BOSS=[['🗻','フジヤマ大王'],['🌀','タイフーン'],['🏙️','メガシティ'],['🌾','イナホ将軍'],['🍎','アップルキング'],['🥬','キャベツ仙人'],['🐄','モーモー親分'],['🐙','大ダコ'],['🌲','森のヌシ'],['⚡','カミナリ電鬼'],['🤖','メカロボ'],['🚄','暴走エクスプレス'],['🚢','コンテナ船長'],['🛢️','タンカー男爵'],['🏛️','国会の番人'],['🐉','ワールドドラゴン'],['🌋','マグマ獣'],['🏺','ドグウ魔神'],['⚔️','サムライ大将'],['🏯','天守の主'],['🚂','文明開化号'],['💣','ばくだん将軍'],['📺','テレビ怪人'],['⏳','時の番人'],['🦣','マンモス王'],['🗿','ダイブツ大仏'],['🌸','みやびの君'],['🏹','弓取り御家人'],['🐎','下剋上ライダー'],['🍵','茶の湯マスター'],['🎭','カブキ獅子'],['🎩','文明開化紳士'],['📻','ラジオ塔'],['🗼','高度成長タワー'],['📜','古文書の精'],['📖','ケンポー博士'],['🕊️','ピースバード'],['🏢','ギジドー'],['👔','ソーリ・ロボ'],['⚖️','テンビン判事'],['🗳️','投票箱キング'],['💰','ゼイキン魔人'],['🌐','グローバル卿'],['🧮','ドント算術師'],['🔔','カイキ延長鬼'],['🏰','カスミガセキ城'],['💴','コクサイ大魔王'],['🏘️','リコール町長'],['👫','ギャップ伯爵'],['🪖','ブルーヘルメット'],['💹','GDPタイタン']];
+const BOSS=[['🗻','フジヤマ大王'],['🌀','タイフーン'],['🏙️','メガシティ'],['🌾','イナホ将軍'],['🍎','アップルキング'],['🥬','キャベツ仙人'],['🐄','モーモー親分'],['🐙','大ダコ'],['🌲','森のヌシ'],['⚡','カミナリ電鬼'],['🤖','メカロボ'],['🚄','暴走エクスプレス'],['🚢','コンテナ船長'],['🛢️','タンカー男爵'],['🏛️','国会の番人'],['🐉','ワールドドラゴン'],['🌋','マグマ獣'],['🏺','ドグウ魔神'],['⚔️','サムライ大将'],['🏯','天守の主'],['🚂','文明開化号'],['💣','ばくだん将軍'],['📺','テレビ怪人'],['⏳','時の番人'],['🦣','マンモス王'],['🗿','ダイブツ大仏'],['🌸','みやびの君'],['🏹','弓取り御家人'],['🐎','下剋上ライダー'],['🍵','茶の湯マスター'],['🎭','カブキ獅子'],['🎩','文明開化紳士'],['📻','ラジオ塔'],['🗼','高度成長タワー'],['📜','古文書の精'],['📖','ケンポー博士'],['🕊️','ピースバード'],['🏢','ギジドー'],['👔','ソーリ・ロボ'],['⚖️','テンビン判事'],['🗳️','投票箱キング'],['💰','ゼイキン魔人'],['🌐','グローバル卿'],['🧮','ドント算術師'],['🔔','カイキ延長鬼'],['🏰','カスミガセキ城'],['💴','コクサイ大魔王'],['🏘️','リコール町長'],['👫','ギャップ伯爵'],['🪖','ブルーヘルメット'],['💹','GDPタイタン'],['🐻','クマノフデ関'],['🐯','トラノスズリ関']];
 const GR=[...new Set(UNITS.map(u=>u.g))],gName=g=>g.split('（')[0],gUnits=g=>UNITS.map((u,k)=>u.g===g?k:-1).filter(k=>k>=0);
-const BIG=[['🌏','ニッポン大帝'],['📰','ニュース大魔王'],['🕰️','クロノス大王'],['👑','レキシ大将軍'],['🦅','ケンポー大帝']];
+const BIG=[['🌏','ニッポン大帝'],['📰','ニュース大魔王'],['🕰️','クロノス大王'],['👑','レキシ大将軍'],['🦅','ケンポー大帝'],['🖌️','カンジ横綱']];
 const isBig=u=>typeof u==='string',bigG=u=>GR[+u.slice(1)];
 const bossOf=u=>isBig(u)?(BIG[+u.slice(1)]||['🐲','大ボス']):(BOSS[u]||['👾','なぞのボス']);
 const bossQs=u=>isBig(u)?gUnits(bigG(u)).reduce((a,k)=>a.concat(all(k)),[]):all(u);
@@ -323,16 +385,16 @@ const beaten=u=>((st.boss||{})[u]||{}).n||0;
 const lockLeft=u=>isBig(u)?gUnits(bigG(u)).reduce((a,k)=>a+lockLeft(k),0):(s=>s.n-s.c)(unitStat(u));
 function boss(u){
   if(lockLeft(u)>0)return home();
-  screen='boss';const B=bossOf(u),lv=Math.min(5,beaten(u)+1),MAX=(isBig(u)?35:20)+lv*5,a=bossQs(u);let hp=MAX,life=3,combo=0,turn=0;const miss=[];
+  screen='boss';const B=bossOf(u),lv=Math.min(5,beaten(u)+1),wU=unitW(isBig(u)?gUnits(bigG(u))[0]:u),MAX=wU?(isBig(u)?14:8)+lv*2:(isBig(u)?35:20)+lv*5,a=bossQs(u);let hp=MAX,life=3,combo=0,turn=0;const miss=[];
   // 復習まち（弱点）→ まだといていない問題 → のこり の順に出す
   let queue=shuf(a.filter(x=>rec0(key(x)).m)).concat(mixU(a.filter(x=>!rec0(key(x)).m&&!rec0(key(x)).r))).concat(mixU(a.filter(x=>!rec0(key(x)).m&&rec0(key(x)).r))),qi=0;
   function nextQ(){if(qi>=queue.length){queue=mixU(a);qi=0}return queue[qi++]}
   const hearts=()=>'❤️'.repeat(life)+'🤍'.repeat(3-life);
   const LIMIT=[15,13,11,9,8][lv-1];let timer=null;const stop=()=>{if(timer){clearInterval(timer);timer=null}};
   function show(){
-    const x=nextQ(),weak=!!rec0(key(x)).m,lim=x.o?LIMIT*2:LIMIT;turn++;
+    const x=nextQ(),weak=!!rec0(key(x)).m,lim=x.o?LIMIT*2:isW(x)?Math.round(6+[...x.a].length*[6,5.5,5,4.5,4][lv-1]):LIMIT;turn++;
     $.innerHTML=`<div class="card"><div class="top"><button class="back" id="bk">← にげる</button><span>ボスバトル　${esc(bossTitle(u))}</span></div>
-    <div class="arena"><div class="face" id="fc">${B[0]}</div><div class="bname">${esc(B[1])}　Lv.${lv}<small class="un">　制限 ${LIMIT} 秒</small></div>
+    <div class="arena"><div class="face" id="fc">${B[0]}</div><div class="bname">${esc(B[1])}　Lv.${lv}<small class="un">　${wU?'字数に合わせた制限時間':'制限 '+LIMIT+' 秒'}</small></div>
     <div class="hp"><i id="hp" style="width:${hp/MAX*100}%"></i></div><div class="brow"><span id="hpt">HP ${hp} / ${MAX}</span><span id="cb">${combo>=2?combo+'れんぞく正解！':''}</span><span id="lf">${hearts()}</span></div></div>
     <div class="tm"><i id="tm"></i></div><div class="tmt" id="tmt">のこり ${lim} 秒</div>
     ${weak?'<div class="tag">弱点！ 正解で大ダメージ</div>':''}<div class="q">${esc(x.q)}</div><div id="qa"></div>
@@ -349,7 +411,7 @@ function boss(u){
       document.getElementById('lf').textContent=hearts();document.getElementById('cb').textContent=combo>=2?combo+'れんぞく正解！':'';
       const n=document.getElementById('nx');n.hidden=false;n.textContent=hp<=0?'とどめ！ →':life<=0?'けっかを見る →':'つぎへ →';
       n.onclick=()=>hp<=0?end(true):life<=0?end(false):show();
-    });
+    },()=>{stop();const t=document.getElementById('tmt');if(t)t.textContent='答え合わせ中（時計は止まっています）'});
     const t0=Date.now(),bar=document.getElementById('tm'),txt=document.getElementById('tmt');
     stop();timer=setInterval(()=>{
       if(screen!=='boss'||!document.body.contains(bar)){stop();return}
