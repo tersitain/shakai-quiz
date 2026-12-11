@@ -1,4 +1,4 @@
-import json,sys
+import json,sys,re
 P="北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県".split()
 pools={"P":P,
 "T":"択捉島 南鳥島 沖ノ鳥島 与那国島".split(),
@@ -13,11 +13,11 @@ pools={"P":P,
 "H":"成田国際空港 東京港 名古屋港 横浜港 神戸港 関西国際空港 大阪港 千葉港 川崎港 清水港".split(),
 "N":"アメリカ カナダ 中国 韓国 インドネシア マレーシア タイ ベトナム サウジアラビア ロシア イギリス フランス ドイツ イタリア オーストラリア ブラジル".split()}
 units=[];err=0
-G={"J":"時事問題（2026年のニュース）","N":"年表","H":"歴史","C":"公民","K":"漢字番付（書いておぼえる）"}
+G={"J":"時事問題（2026年のニュース）","N":"年表","H":"歴史","C":"公民","K":"漢字番付（書いておぼえる）","M":"計算"}
 # 年号の選択肢プールは @Yn の答えから自動でつくる
 for ln in open('q.txt',encoding='utf-8').read().splitlines():
     f=ln.split('|')
-    if len(f)==3 and f[2][0]=='@' and len(f[2])>2 and f[2] not in ('@ORDER','@WRITE'): pools.setdefault(f[2][1:],[]); f[1] in pools[f[2][1:]] or pools[f[2][1:]].append(f[1])
+    if len(f)==3 and f[2][0]=='@' and len(f[2])>2 and f[2] not in ('@ORDER','@WRITE','@NUM'): pools.setdefault(f[2][1:],[]); f[1] in pools[f[2][1:]] or pools[f[2][1:]].append(f[1])
 for ln in open('q.txt',encoding='utf-8').read().splitlines():
     if not ln.strip(): continue
     if ln[0]=='#':
@@ -27,8 +27,14 @@ for ln in open('q.txt',encoding='utf-8').read().splitlines():
     if len(f) in (3,4) and f[2]=='@WRITE':
         if not f[0] or not f[1]: print("WRITE",ln);err=1
         units[-1]["q"].append([f[0],f[1],'@WRITE',None,f[3] if len(f)==4 else '']);continue
-    if len(f)!=3: print("BAD",ln);err=1;continue
-    q,a,d=f
+    # 答えを数で入れる計算問題：  式|答え|@NUM|解き方|ヒント|ミス候補（値:種類 を ; でつなぐ）
+    if len(f)==6 and f[2]=='@NUM':
+        NUMRE=re.compile(r'^(\d+(\.\d+)?|(\d+_)?\d+/\d+)$')
+        if not NUMRE.match(f[1]) or any(not NUMRE.match(c.split(':')[0]) or c.split(':')[1] not in 'TJKGS' for c in f[5].split(';') if c): print("NUM",ln);err=1
+        units[-1]["q"].append([f[0],f[1],'@NUM',None,f[3],f[5],f[4]]);continue
+    # えらぶ問題は、4つ目にヒント（まちがえたときに出す）を書ける
+    if len(f) not in (3,4) or (len(f)==4 and f[2][0]=='@'): print("BAD",ln);err=1;continue
+    q,a,d=f[:3];hint=f[3] if len(f)==4 else None
     if d=='@ORDER':
         its=[]
         for p in a.split('>'):
@@ -42,14 +48,14 @@ for ln in open('q.txt',encoding='utf-8').read().splitlines():
         ds=d.split(';')
         if len(ds)!=3 or a in ds or len(set(ds))!=3: print("DIST",ln);err=1
         d=ds
-    units[-1]["q"].append([q,a,d])
+    units[-1]["q"].append([q,a,d] if hint is None else [q,a,d,None,hint])
 for k,v in pools.items():
     if len(v)<4 or len(set(v))!=len(v): print('POOL',k,len(v));err=1
 print({k:len(v) for k,v in pools.items() if len(k)>1})
 # 1つの単元に、書く問題とえらぶ問題をまぜない（出題数やボス戦の時間を単元ごとに決めているため）
 for u in units:
-    w=[x[2]=='@WRITE' for x in u["q"]]
-    if any(w) and not all(w): print('MIXED',u["t"]);err=1
+    w={x[2] if x[2] in ('@WRITE','@NUM') else 'choice' for x in u["q"]}
+    if len(w)>1 and ('@WRITE' in w or '@NUM' in w): print('MIXED',u["t"]);err=1
 print([ (u["t"],len(u["q"])) for u in units], sum(len(u["q"]) for u in units))
 if err: sys.exit(1)
 html=open('tpl.html',encoding='utf-8').read().replace('/*DATA*/','const POOLS='+json.dumps(pools,ensure_ascii=False)+';const UNITS='+json.dumps(units,ensure_ascii=False)+';')
