@@ -8,7 +8,7 @@ def num(t):
 def ev(s):
     # 先に数（分数の「/」をふくむ）を取り出してから、記号をおきかえる（÷ と分数の / をまぜない）
     s=re.sub(r'(\d+_\d+/\d+|\d+/\d+|\d+\.\d+|\d+)',lambda m:f"N('{m.group(1)}')",s)
-    s=s.replace('（','(').replace('）',')').replace('＋','+').replace('−','-').replace('×','*').replace('÷','/').replace(' ','').replace('\u3000','')
+    s=s.replace('（','(').replace('）',')').replace('｛','(').replace('｝',')').replace('＋','+').replace('−','-').replace('×','*').replace('÷','/').replace(' ','').replace('\u3000','')
     return eval(s,{'N':num})
 bad=0;cnt={};unit=None
 for ln in open(sys.argv[1] if len(sys.argv)>1 else 'calc_units.txt',encoding='utf-8').read().split('\n'):
@@ -20,7 +20,7 @@ for ln in open(sys.argv[1] if len(sys.argv)>1 else 'calc_units.txt',encoding='ut
         q=f[0].replace(' ＝ ？',''); a=num(f[1])
         if ev(q)!=a: print('ANS',ln[:60],ev(q)); bad+=1
         if len(f)!=6: print('FIELDS',ln[:50]); bad+=1
-        for stp in re.split(r'[①②③④]',f[3]):
+        for stp in re.split(r'[①②③④⑤]',f[3]):
             parts=[p for p in stp.replace('3.14 でまとめる。','').split('＝') if p.strip()]
             if len(parts)>=2:
                 vals=[ev(p) for p in parts]
