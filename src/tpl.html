@@ -37,6 +37,15 @@ button{font:inherit;color:inherit;cursor:pointer}
 .opt.ok{border-color:var(--ok);background:var(--okbg);font-weight:700}
 .opt.ng{border-color:var(--ng);background:var(--ngbg)}
 .msg{font-weight:700;margin:12px 0 0;min-height:1.6em}
+.aiw{margin:10px 0 0}.aiw h3{font-size:.95rem;margin:14px 0 6px;color:var(--acc)}.aiw .tb td,.aiw .tb th{text-align:left}
+.mm{display:flex;align-items:center;gap:0;overflow-x:auto;padding:4px 0}
+.mm .mc{flex:none;background:var(--acc);color:#fff;font-weight:800;border-radius:999px;padding:10px 16px;max-width:9em;text-align:center}
+.mm .mb{display:flex;flex-direction:column;gap:8px;border-left:2px solid var(--line);margin-left:16px;padding:4px 0}
+.mm .br{display:flex;align-items:center;gap:0}.mm .br:before{content:"";width:16px;border-top:2px solid var(--line);flex:none}
+.mm .bl{flex:none;font-weight:700;border:2px solid var(--c);color:var(--c);border-radius:10px;padding:5px 10px;background:var(--card)}
+.mm .bi{display:flex;flex-wrap:wrap;gap:6px;margin-left:8px;padding-left:8px;border-left:2px solid var(--c)}
+.mm .bi span{background:var(--acc2);border-radius:8px;padding:3px 9px;font-size:.9rem}
+.aq{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}.aq p{margin:0 0 6px;font-weight:700}.aq .opt{padding:8px 12px;margin:4px 0;font-size:.95rem}
 .msg.ok{color:var(--ok)}.msg.ng{color:var(--ng)}
 .ans{font-size:1.35rem;font-weight:800;color:var(--acc);margin:10px 0;min-height:2em}
 .big{font-size:2.6rem;font-weight:800;margin:.1em 0}
@@ -200,6 +209,32 @@ function kindOf(x,v){const A=pin(x.a),same=(p,q)=>p.n*q.d===q.n*p.d;
   return hit?hit[1]:'O'}
 // 漢字を書く問題（@WRITE）。手で書くぶん時間がかかるので、1回の出題数は少なめにする
 const AI_URL='https://shakai-quiz-ai.tersitain.workers.dev/';   // AIアドバイスの中継プログラム（src/worker/worker.js）
+// ---- AIでまとめ：まちがえた社会の問題から、覚え方・比較表・マインドマップ・類題をAIに作ってもらう（中継プログラム経由）
+const aiLS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}return ''};
+const AIMSG={pass:'合言葉がちがいます。もう一度入れてください。',locked:'合言葉のまちがいが多いため、きょうは使えません。',limit:'きょうの回数の上限になりました。あしたまた使えます。',setup:'AIの設定がまだ終わっていません（おうちの人に伝えてください）。',origin:'このページからは使えません。',empty:'この問題では使えません。',api:'AIから返事がもらえませんでした。少し待ってからもう一度ためしてください。'};
+const studyMem={};
+function studyHTML(d){const C=['#1f6f5c','#b3541e','#2c5fa8','#8a3f8f','#7a6a12'];let h='';
+  if(d.point)h+=`<p class="pt"><b>おぼえ方</b>${esc(d.point)}</p>`;
+  if(d.table)h+=`<h3>くらべる表${d.table.title?'：'+esc(d.table.title):''}</h3><table class="tb"><tr>${d.table.head.map(x=>'<th>'+esc(x)+'</th>').join('')}</tr>${d.table.rows.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')}</table>`;
+  if(d.map)h+=`<h3>つながりの図</h3><div class="mm"><div class="mc">${esc(d.map.center)}</div><div class="mb">${d.map.branches.map((b,i)=>`<div class="br" style="--c:${C[i%5]}"><span class="bl">${esc(b.label)}</span>${b.items.length?'<div class="bi">'+b.items.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':''}</div>`).join('')}</div></div>`;
+  if(d.quiz&&d.quiz.length)h+=`<h3>にた問題（記録にはのこりません）</h3>`+d.quiz.map((z,i)=>`<div class="aq" data-z="${i}"><p>${esc(z.q)}</p>${z.choices.map((c,j)=>`<button class="opt" data-j="${j}">${esc(c)}</button>`).join('')}<p class="hint" hidden></p></div>`).join('');
+  return h+'<p class="hint">AIが作った内容です。まちがいがあるかもしれないので、気になるところはテキストでたしかめよう。</p>'}
+function aiStudy(x,after){
+  if(x.f||isW(x)||!after||!after.parentNode)return;                       // 社会の問題だけ
+  const box=document.createElement('div');box.className='aiw';after.parentNode.insertBefore(box,after.nextSibling);
+  const k=key(x),draw=d=>{box.innerHTML=studyHTML(d);box.querySelectorAll('.aq').forEach(q=>{const z=d.quiz[+q.dataset.z],bs=[...q.querySelectorAll('.opt')];
+      bs.forEach(b=>b.onclick=()=>{const j=+b.dataset.j;bs.forEach((c,n)=>{c.disabled=true;if(n===z.answer)c.classList.add('ok')});if(j!==z.answer)b.classList.add('ng');
+        const p=q.querySelector('.hint');p.textContent=(j===z.answer?'○ 正解！ ':'✕ ')+(z.why||'');p.hidden=false})})};
+  const idle=msg=>{box.innerHTML=`<div class="bar"><button class="btn" id="aisb">🤖 AIでまとめ（おぼえ方・表・図・にた問題）</button></div>${msg?'<p class="alert">'+esc(msg)+'</p>':''}`;box.querySelector('#aisb').onclick=go};
+  const askPw=msg=>{box.innerHTML=`<div class="bar"><input id="aisp" type="password" autocomplete="off" placeholder="合言葉" style="font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-width:0;flex:1;max-width:240px"><button class="btn pri" id="aiso">決定</button></div>${msg?'<p class="alert">'+esc(msg)+'</p>':''}`;
+    const i=box.querySelector('#aisp'),ok=()=>{const v=i.value.trim();if(v){aiLS('sdb-pass',v);go()}};box.querySelector('#aiso').onclick=ok;i.onkeydown=e=>{if(e.key==='Enter')ok()};i.focus()};
+  async function go(){if(studyMem[k])return draw(studyMem[k]);const pass=aiLS('sdb-pass');if(!pass)return askPw('');
+    box.innerHTML='<p class="hint">AIがまとめを作っています…（10〜30秒）</p>';
+    try{const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass,mode:'study',item:{unit:UNITS[x.u].t,q:x.q,a:x.o?x.o.map(t=>t[0]).join(' → '):x.a,picked:x.pk||''}})}),d=await r.json().catch(()=>({error:'api'}));
+      if(!document.body.contains(box))return;
+      if(d.study){studyMem[k]=d.study;draw(d.study)}else if(d.error==='pass'){aiLS('sdb-pass',null);askPw(AIMSG.pass)}else idle(AIMSG[d.error]||AIMSG.api)
+    }catch(e){if(document.body.contains(box))idle('ネットにつながっていません。')}}
+  if(studyMem[k])draw(studyMem[k]);else idle('')}
 const NW=5,isW=x=>x.d==='@WRITE',unitW=u=>UNITS[u].q[0][2]==='@WRITE',slowU=u=>unitW(u)||unitN(u),perU=u=>slowU(u)?NW:N,perG=g=>gUnits(g).some(slowU)?NW:N;
 // 手書きパッド：指でもペンでも書ける。線は画ごとにおぼえておき、もどす・消すができる
 function pad(cv){
@@ -306,7 +341,7 @@ function ask(x,done,onShow){
     return {timeout:()=>finish(true)}}
   const os=opts(x);el.innerHTML=os.map((o,i)=>`<button class="opt" data-i="${i}">${tx(x,o)}</button>`).join('');
   const bs=[...el.querySelectorAll('.opt')];
-  const finish=i=>{if(fin)return;fin=true;const ok=i>=0&&os[i]===x.a;bs.forEach((c,j)=>{c.disabled=true;if(os[j]===x.a)c.classList.add('ok')});if(i>=0&&!ok)bs[i].classList.add('ng');if(!ok&&x.p)el.insertAdjacentHTML('beforeend',`<p class="pt"><b>ヒント</b>${tx(x,x.p)}</p>`);done(ok,i<0)};
+  const finish=i=>{if(fin)return;fin=true;const ok=i>=0&&os[i]===x.a;bs.forEach((c,j)=>{c.disabled=true;if(os[j]===x.a)c.classList.add('ok')});if(i>=0&&!ok)bs[i].classList.add('ng');x.pk=i>=0?os[i]:'';if(!ok&&x.p)el.insertAdjacentHTML('beforeend',`<p class="pt"><b>ヒント</b>${tx(x,x.p)}</p>`);done(ok,i<0)};
   bs.forEach((b,i)=>b.onclick=()=>finish(i));return {timeout:()=>finish(-1)}}
 const key=x=>id(x.u,x.i);
 function pending(u){return (u==null?every():all(u)).filter(x=>rec0(key(x)).m)}
@@ -351,6 +386,7 @@ function home(){
   <p class="note">ボスとたたかえるのは、その単元の問題をぜんぶクリア（1回以上正解）してから。たおしたボスはスタンプになり、勝つたびに★がふえます（3つまで）。コーナーの単元をぜんぶクリアすると、コーナー全範囲から出題される「大ボス」にちょうせんできます。正解でこうげき、まちがえるとハートがへり、ボスがかいふくします。1問の制限時間はLv.1が15秒で、レベルが上がるほど短くなります（13→11→9→8秒）。並べ替えの問題は時間が2倍、漢字を書く問題は字数に合わせて長くなります（答えを出すと時計は止まります）。漢字番付と計算のボスは、1問に時間がかかるのでHPが少なめです。計算の制限時間は、式の長さに合わせて決まります。時間切れはまちがいになります。5問つづけて正解するとコンボでダメージ2倍。たおすたびにボスのレベルが上がります（Lv.5まで）。</p>
   <p class="note">「漢字番付」は、読みを見て漢字を手で書き、答えとくらべて自分で○✕をつけます（1回 ${NW} 問）。まちがえたら「なぞって練習」で見本をなぞれます。問題と答えはプリント「漢字番付 公民編」の記載どおりで、「ポイント」はこのアプリで付けた補足です。</p>
   <p class="note">「計算」は、①〜③が4択、④〜⑦は答えをキーで入れます（分数は、分母→分子の順）（1回 ${NW} 問）。まちがえると、どんなミスか（注意点）・ヒント・解き方が出ます。ミスの種類は「記録を見る」で集計を見られます。「全範囲からランダム」には計算をふくめていません。</p>
+  <p class="note">社会の問題をまちがえると、「AIでまとめ」ボタンが出ます。AI（Claude）が、おぼえ方・くらべる表・つながりの図・にた問題を作ります（合言葉が必要。問題文と答えだけを送ります）。AIが作る内容はまちがうこともあります。</p>
   <p class="note">まちがえた問題は「復習まち」に入り、2回つづけて正解すると卒業します。地理の数値と順位はデータバンク（N64-01〜04）の記載どおりです。時事問題は2026年12月時点のニュース記事をもとに作りました。年表・歴史・公民は教科書で一般的な内容によります。公民データバンク①〜⑧の数値と順位は「公民のデータバンク」（N64-09）の記載どおりです。【手書きメモ】とある問題は、プリントの書きこみから作りました。</p>`;
   $.innerHTML=h;
   $.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;home()});
@@ -398,7 +434,7 @@ function run(qs,title,u,isRev){
       $.innerHTML=`<div class="card">${head(x)}<div class="q">${tx(x,x.q)}</div><div id="qa"></div>
       <div class="msg" id="mg"></div><div class="bar"><button class="btn pri" id="nx" hidden>つぎへ →</button></div></div>`;
       ask(x,ok=>{ans(x,ok);
-        const m=document.getElementById('mg');m.innerHTML=ok?'○ 正解！':'✕ '+rightH(x);m.className='msg '+(ok?'ok':'ng');
+        const m=document.getElementById('mg');m.innerHTML=ok?'○ 正解！':'✕ '+rightH(x);m.className='msg '+(ok?'ok':'ng');if(!ok)aiStudy(x,m);
         const n=document.getElementById('nx');n.hidden=false;n.onclick=next});
     }
     document.getElementById('bk').onclick=home;window.scrollTo(0,0);
