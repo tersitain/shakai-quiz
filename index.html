@@ -46,7 +46,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .opt.ok{border-color:var(--ok);background:var(--okbg);font-weight:700}
 .opt.ng{border-color:var(--ng);background:var(--ngbg)}
 .msg{font-weight:700;margin:12px 0 0;min-height:1.6em}
-.aiw{margin:10px 0 0}.aiw h3{font-size:.95rem;margin:14px 0 6px;color:var(--acc)}.aiw .tb td,.aiw .tb th{text-align:left}
+.aiw{margin:10px 0 0}.aiw .tb tr.cur td{background:var(--ngbg);font-weight:700}.aiw h3{font-size:.95rem;margin:14px 0 6px;color:var(--acc)}.aiw .tb td,.aiw .tb th{text-align:left}
 .mm{display:flex;align-items:center;gap:0;overflow-x:auto;padding:4px 0}
 .mm .mc{flex:none;background:var(--acc);color:#fff;font-weight:800;border-radius:999px;padding:10px 16px;max-width:9em;text-align:center}
 .mm .mb{display:flex;flex-direction:column;gap:8px;border-left:2px solid var(--line);margin-left:16px;padding:4px 0}
@@ -228,6 +228,13 @@ function studyHTML(d){const C=['#1f6f5c','#b3541e','#2c5fa8','#8a3f8f','#7a6a12'
   if(d.map)h+=`<h3>つながりの図</h3><div class="mm"><div class="mc">${esc(d.map.center)}</div><div class="mb">${d.map.branches.map((b,i)=>`<div class="br" style="--c:${C[i%5]}"><span class="bl">${esc(b.label)}</span>${b.items.length?'<div class="bi">'+b.items.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>':''}</div>`).join('')}</div></div>`;
   if(d.quiz&&d.quiz.length)h+=`<h3>にた問題（記録にはのこりません）</h3>`+d.quiz.map((z,i)=>`<div class="aq" data-z="${i}"><p>${esc(z.q)}</p>${z.choices.map((c,j)=>`<button class="opt" data-j="${j}">${esc(c)}</button>`).join('')}<p class="hint" hidden></p></div>`).join('');
   return h+'<p class="hint">AIが作った内容です。まちがいがあるかもしれないので、気になるところはテキストでたしかめよう。</p>'}
+// まちがえた問題の前後（同じ単元）を表にして出す。問題はデータバンクの表の順に入れてあるので、もとの表に近いまとまりになる
+function relTable(x,after){
+  if(x.f||isW(x)||!after||!after.parentNode)return;
+  const a=all(x.u),lo=Math.max(0,Math.min(x.i-3,a.length-7)),rows=a.slice(lo,lo+7);if(rows.length<2)return;
+  const d=document.createElement('div');d.className='aiw';
+  d.innerHTML=`<h3>この単元の関連データ（前後の問題と答え）</h3><table class="tb"><tr><th>問題</th><th>答え</th></tr>${rows.map(r=>`<tr${r.i===x.i?' class="cur"':''}><td>${esc(r.q)}</td><td>${esc(r.o?r.o.map(t=>t[0]).join(' → '):r.a)}</td></tr>`).join('')}</table>`;
+  after.parentNode.insertBefore(d,after.nextSibling)}
 function aiStudy(x,after){
   if(x.f||isW(x)||!after||!after.parentNode)return;                       // 社会の問題だけ
   const box=document.createElement('div');box.className='aiw';after.parentNode.insertBefore(box,after.nextSibling);
@@ -395,7 +402,7 @@ function home(){
   <p class="note">ボスとたたかえるのは、その単元の問題をぜんぶクリア（1回以上正解）してから。たおしたボスはスタンプになり、勝つたびに★がふえます（3つまで）。コーナーの単元をぜんぶクリアすると、コーナー全範囲から出題される「大ボス」にちょうせんできます。正解でこうげき、まちがえるとハートがへり、ボスがかいふくします。1問の制限時間はLv.1が15秒で、レベルが上がるほど短くなります（13→11→9→8秒）。並べ替えの問題は時間が2倍、漢字を書く問題は字数に合わせて長くなります（答えを出すと時計は止まります）。漢字番付と計算のボスは、1問に時間がかかるのでHPが少なめです。計算の制限時間は、式の長さに合わせて決まります。時間切れはまちがいになります。5問つづけて正解するとコンボでダメージ2倍。たおすたびにボスのレベルが上がります（Lv.5まで）。</p>
   <p class="note">「漢字番付」は、読みを見て漢字を手で書き、答えとくらべて自分で○✕をつけます（1回 ${NW} 問）。まちがえたら「なぞって練習」で見本をなぞれます。問題と答えはプリント「漢字番付 公民編」の記載どおりで、「ポイント」はこのアプリで付けた補足です。</p>
   <p class="note">「計算」は、①〜③が4択、④〜⑦は答えをキーで入れます（分数は、分母→分子の順）（1回 ${NW} 問）。まちがえると、どんなミスか（注意点）・ヒント・解き方が出ます。ミスの種類は「記録を見る」で集計を見られます。「全範囲からランダム」には計算をふくめていません。</p>
-  <p class="note">社会の問題をまちがえると、「AIでまとめ」ボタンが出ます。AI（Claude）が、おぼえ方・くらべる表・つながりの図・にた問題を作ります（合言葉が必要。問題文と答えだけを送ります）。AIが作る内容はまちがうこともあります。</p>
+  <p class="note">社会の問題をまちがえると、同じ単元の前後の問題と答えが「関連データ」の表で出ます（アプリ内のデータなので、ネットなしで出ます）。その下に「AIでまとめ」ボタンが出ます。AI（Claude）が、おぼえ方・くらべる表・つながりの図・にた問題を作ります（合言葉が必要。問題文と答えだけを送ります）。AIが作る内容はまちがうこともあります。</p>
   <p class="note">まちがえた問題は「復習まち」に入り、2回つづけて正解すると卒業します。地理の数値と順位はデータバンク（N64-01〜04）の記載どおりです。時事問題は2026年12月時点のニュース記事をもとに作りました。年表・歴史・公民は教科書で一般的な内容によります。公民データバンク①〜⑧の数値と順位は「公民のデータバンク」（N64-09）の記載どおりです。【手書きメモ】とある問題は、プリントの書きこみから作りました。</p>`;
   $.innerHTML=h;
   $.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{mode=b.dataset.m;home()});
@@ -443,7 +450,7 @@ function run(qs,title,u,isRev){
       $.innerHTML=`<div class="card">${head(x)}<div class="q">${tx(x,x.q)}</div><div id="qa"></div>
       <div class="msg" id="mg"></div><div class="bar"><button class="btn pri" id="nx" hidden>つぎへ →</button></div></div>`;
       ask(x,ok=>{ans(x,ok);
-        const m=document.getElementById('mg');m.innerHTML=ok?'○ 正解！':'✕ '+rightH(x);m.className='msg '+(ok?'ok':'ng');if(!ok)aiStudy(x,m);
+        const m=document.getElementById('mg');m.innerHTML=ok?'○ 正解！':'✕ '+rightH(x);m.className='msg '+(ok?'ok':'ng');if(!ok){aiStudy(x,m);relTable(x,m)}
         const n=document.getElementById('nx');n.hidden=false;n.onclick=next});
     }
     document.getElementById('bk').onclick=home;window.scrollTo(0,0);
