@@ -15,3 +15,9 @@
 - 新しい問題は、単元の**末尾**に足す（途中に入れない、並べ替えない、消さない）。
 - 新しい単元は、ファイルの**末尾**に足す。
 - 問題文の誤りは、その行を書き直すだけにする。
+
+## AIアドバイス
+
+- 記録画面の「アドバイスをもらう」は、成績の文章を `src/worker/worker.js`（Cloudflare Workers の `shakai-quiz-ai`）に送り、Claude API の助言を受け取る。
+- APIキーと合言葉は Cloudflare のシークレット（`ANTHROPIC_API_KEY`、`APP_PASS`）にだけ置く。このリポジトリには書かない。
+- 中継先のURLは `tpl.html` の `AI_URL`。

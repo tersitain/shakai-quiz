@@ -199,6 +199,7 @@ function kindOf(x,v){const A=pin(x.a),same=(p,q)=>p.n*q.d===q.n*p.d;
   const hit=String(x.e||'').split(';').filter(Boolean).map(t=>t.split(':')).find(t=>{const c=pin(t[0]);return c&&same(c,v)});
   return hit?hit[1]:'O'}
 // 漢字を書く問題（@WRITE）。手で書くぶん時間がかかるので、1回の出題数は少なめにする
+const AI_URL='https://shakai-quiz-ai.tersitain.workers.dev/';   // AIアドバイスの中継プログラム（src/worker/worker.js）
 const NW=5,isW=x=>x.d==='@WRITE',unitW=u=>UNITS[u].q[0][2]==='@WRITE',slowU=u=>unitW(u)||unitN(u),perU=u=>slowU(u)?NW:N,perG=g=>gUnits(g).some(slowU)?NW:N;
 // 手書きパッド：指でもペンでも書ける。線は画ごとにおぼえておき、もどす・消すができる
 function pad(cv){
@@ -563,7 +564,12 @@ function records(noPull){
   h+=p.length?`<div class="bar"><button class="btn pri" id="rv">まとめて復習する</button><button class="btn" id="tg">答えをぜんぶ表示</button></div>
   <table>${p.map(x=>`<tr><td><span class="cnt">×${rec0(key(x)).w}</span> ${tx(x,x.q)}<br><small class="un">${esc(UNITS[x.u].t)}</small></td><td class="a hide"><span>${tx(x,x.a)}</span></td></tr>`).join('')}</table>`
    :'<p class="lead">復習まちの問題はありません。</p>';
-  h+=`<h2>成績を送る</h2><div class="bar"><button class="btn" id="cp">成績をコピー</button></div><textarea id="tx" readonly hidden></textarea>
+  h+=`<h2>AIアドバイス</h2>
+  <p class="note" style="margin-top:0">この画面の成績（単元ごとの記録、計算のミスの種類、復習まちの問題）をAI（Claude）に送って、助言をもらいます。名前は送りません。ネットにつながっているときだけ使えます。AIの助言はまちがうこともあるので、参考として読んでください。</p>
+  <div class="bar" id="aip" hidden><input id="aipw" type="password" autocomplete="off" placeholder="合言葉" style="font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-width:0;flex:1;max-width:260px"><button class="btn pri" id="aiok">決定</button></div>
+  <div class="bar"><button class="btn pri" id="aib">アドバイスをもらう</button><button class="btn" id="aiz">合言葉を入れなおす</button></div>
+  <p class="alert" id="aie" hidden></p><p class="hint" id="ain"></p><div class="pt" id="aia" style="white-space:pre-wrap;line-height:1.8" hidden></div>
+  <h2>成績を送る</h2><div class="bar"><button class="btn" id="cp">成績をコピー</button></div><textarea id="tx" readonly hidden></textarea>
   <p class="note">保存の状態：${whereSaved()}。</p></div>`;
   $.innerHTML=h;
   document.getElementById('bk').onclick=home;document.getElementById('wl2').onclick=wrongList;
@@ -572,6 +578,22 @@ function records(noPull){
   const rv=document.getElementById('rv');if(rv)rv.onclick=()=>review(null);
   const tg=document.getElementById('tg');let shown=false;
   if(tg)tg.onclick=function(){shown=!shown;$.querySelectorAll('td.a').forEach(c=>c.classList.toggle('hide',!shown));this.textContent=shown?'答えをぜんぶかくす':'答えをぜんぶ表示'};
+  // ---- AIアドバイス：成績の文章を中継プログラムに送り、返ってきた助言を出す（合言葉とさいごの助言は、この端末に保存）
+  (function(){const g=i=>document.getElementById(i),LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){}return ''};
+    const err=t=>{g('aie').textContent=t;g('aie').hidden=!t},showPw=v=>{g('aip').hidden=!v;g('aiz').hidden=v||!LS('sdb-pass');if(v)g('aipw').focus()};
+    const show=()=>{let a=null;try{a=JSON.parse(LS('sdb-advice')||'null')}catch(e){}if(a&&a.t){g('aia').textContent=a.t;g('aia').hidden=false;g('ain').textContent=a.d+' の助言'+(a.left==null?'':'（きょうは あと '+a.left+' 回）')}};
+    const MSG={pass:'合言葉がちがいます。もう一度入れてください。',locked:'合言葉のまちがいが多いため、きょうは使えません。',limit:'きょうの回数の上限になりました。あしたまた使えます。',setup:'AIの設定がまだ終わっていません（おうちの人に伝えてください）。',origin:'このページからは使えません。',empty:'記録が少なすぎます。先に何問かといてください。',api:'AIから返事がもらえませんでした。少し待ってからもう一度ためしてください。',network:'AIにつながりませんでした。少し待ってからもう一度ためしてください。'};
+    async function go(){const pass=LS('sdb-pass');if(!pass)return showPw(true);
+      const b=g('aib');b.disabled=true;b.textContent='AIが読んでいます…（10〜30秒）';err('');
+      try{const r=await fetch(AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pass,report:report()})}),d=await r.json().catch(()=>({error:'api'}));
+        if(d.advice){LS('sdb-advice',JSON.stringify({d:today(),t:d.advice,left:d.left}));show()}
+        else{if(d.error==='pass'){LS('sdb-pass',null);showPw(true)}err(MSG[d.error]||MSG.api)}
+      }catch(e){err('ネットにつながっていないか、AIの設定がまだ終わっていません。')}
+      if(document.body.contains(b)){b.disabled=false;b.textContent='アドバイスをもらう'}}
+    g('aib').onclick=go;g('aiz').onclick=()=>{g('aipw').value='';showPw(true)};
+    g('aiok').onclick=()=>{const v=g('aipw').value.trim();if(!v)return;LS('sdb-pass',v);g('aipw').value='';showPw(false);go()};
+    g('aipw').onkeydown=e=>{if(e.key==='Enter')g('aiok').click()};
+    showPw(false);show()})();
   document.getElementById('cp').onclick=function(){const s=report(),tx=document.getElementById('tx'),b=this;tx.value=s;tx.hidden=false;
     const done=()=>{b.textContent='コピーしました'},fail=()=>{b.textContent='下の文をえらんでコピーしてね';tx.focus();tx.select()};
     try{navigator.clipboard.writeText(s).then(done,fail)}catch(e){fail()}};
